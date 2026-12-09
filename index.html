@@ -722,8 +722,7 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
- 
-// ===== 2. KONFIGURASI FONNTE WA PER KELAS =====
+    // ===== 2. KONFIGURASI FONNTE WA PER KELAS =====
     const FONNTE_TOKEN = "DM4Fho4gXaxp8mvzYMX6";
 
     // Daftar grup hanya untuk kelas yang sudah diketahui
@@ -786,6 +785,36 @@
         showToast("Error Kirim WA", "Gagal menghubungi server Fonnte.", false);
       }
     }
+
+    let dbSiswa = [];
+    let dbAbsensi = [];
+    let dbLibur = [];
+    let dbProfil = {
+      npsn: '10203040',
+      nama: 'NAMA SEKOLAH',
+      alamat: 'Alamat Lengkap Sekolah',
+      kepala: 'Kepala Sekolah, S.Pd',
+      logoUrl: ''
+    };
+    let dbJadwal = {
+      masuk: '07:00',
+      batas: '07:15',
+      pulang: '15:00'
+    };
+    let adminPass = "12345";
+    let isAdmin = false;
+
+    let html5QrcodeScanner = null;
+    let toastTimeout = null;
+
+    function getTodayFormatted() {
+      const d = new Date();
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
     // ===== 3. LISTEN REALTIME DATABASE =====
     document.addEventListener('DOMContentLoaded', () => {
       db.ref('siswa').on('value', (snapshot) => {
@@ -1122,47 +1151,6 @@
         `;
         kirimNotifWaFonnte(siswa.nama, siswa.kelas, statusSet, jamSekarang);
       });
-    }
-
-    async function kirimNotifWaFonnte(nama, kelas, status, waktu) {
-      const kelasBersih = String(kelas || '').trim().toLowerCase();
-      // Cocokkan kelas 1 sampai 6 (mendukung format "1", "1A", "1 A", "Kelas 1", "Kelas 1B", dll.)
-      const cocokKelas = /^(?:kelas\s*)?[1-6](?:\s*[-_.]?\s*[a-z0-9]+)?$/i.test(kelasBersih);
-
-      if (!cocokKelas) {
-        console.warn("Notif WA dilewati karena kelas di luar 1-6:", kelas);
-        return;
-      }
-
-      const pesan = `*NOTIFIKASI ABSENSI ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
-                    `Nama: *${nama}*\n` +
-                    `Kelas: *${kelas}*\n` +
-                    `Status: *${status}*\n` +
-                    `Waktu: *${waktu} WIB*\n\n` +
-                    `Terima kasih.`;
-
-      const formData = new URLSearchParams();
-      formData.append('target', FONNTE_GROUP_ID);
-      formData.append('message', pesan);
-
-      try {
-        const response = await fetch('https://api.fonnte.com/send', {
-          method: 'POST',
-          headers: { 'Authorization': FONNTE_TOKEN },
-          body: formData
-        });
-        const result = await response.json();
-        console.log("Respons Fonnte:", result);
-
-        if (result.status) {
-          showToast("Notifikasi Terkirim", "Pesan WA berhasil dikirim ke grup.");
-        } else {
-          showToast("Gagal Kirim WA", result.reason || result.detail || "Periksa token, device, atau ID grup di Fonnte.", false);
-        }
-      } catch (error) {
-        console.error("Error Network/API:", error);
-        showToast("Error Kirim WA", "Gagal menghubungi server Fonnte.", false);
-      }
     }
 
     // ===== 7. IMPORT (BATCH UPDATE) & CETAK KARTU SISWA =====
