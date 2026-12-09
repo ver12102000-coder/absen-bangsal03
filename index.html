@@ -722,39 +722,70 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
-    // ===== 2. KONFIGURASI FONNTE WA =====
-    const FONNTE_GROUP_ID = "120363143094494149@g.us";
+ 
+// ===== 2. KONFIGURASI FONNTE WA PER KELAS =====
     const FONNTE_TOKEN = "DM4Fho4gXaxp8mvzYMX6";
 
-    let dbSiswa = [];
-    let dbAbsensi = [];
-    let dbLibur = [];
-    let dbProfil = {
-      npsn: '10203040',
-      nama: 'NAMA SEKOLAH',
-      alamat: 'Alamat Lengkap Sekolah',
-      kepala: 'Kepala Sekolah, S.Pd',
-      logoUrl: ''
+    // Daftar grup hanya untuk kelas yang sudah diketahui
+    const FONNTE_GROUPS_KELAS = {
+      "1a": "120363410969531575@g.us",
+      "1b": "120363410976718431@g.us",
+      "2a": "120363420834382590@g.us",
+      "2c": "120363423389192623@g.us",
+      "4b": "120363143094494149@g.us",
+      "6b": "6281232066011-1625905080@g.us"
     };
-    let dbJadwal = {
-      masuk: '07:00',
-      batas: '07:15',
-      pulang: '15:00'
-    };
-    let adminPass = "12345";
-    let isAdmin = false;
 
-    let html5QrcodeScanner = null;
-    let toastTimeout = null;
+    function getTargetGroupFonnte(kelas) {
+      const bersih = String(kelas || '')
+        .toLowerCase()
+        .replace(/kelas/gi, '')
+        .replace(/[^a-z0-9]/g, '');
 
-    function getTodayFormatted() {
-      const d = new Date();
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
+      const match = bersih.match(/^([1-6][a-z])/i);
+      if (!match) return null;
+
+      const kodeRombel = match[1].toLowerCase();
+      return FONNTE_GROUPS_KELAS[kodeRombel] || null;
     }
 
+    async function kirimNotifWaFonnte(nama, kelas, status, waktu) {
+      const targetGroup = getTargetGroupFonnte(kelas);
+      if (!targetGroup) {
+        console.warn("Notif WA dilewati (kelas belum ada di daftar grup):", kelas);
+        return;
+      }
+
+      const pesan = `*NOTIFIKASI ABSENSI ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
+                    `Nama: *${nama}*\n` +
+                    `Kelas: *${kelas}*\n` +
+                    `Status: *${status}*\n` +
+                    `Waktu: *${waktu} WIB*\n\n` +
+                    `Terima kasih.`;
+
+      const formData = new URLSearchParams();
+      formData.append('target', targetGroup);
+      formData.append('message', pesan);
+
+      try {
+        const response = await fetch('https://api.fonnte.com/send', {
+          method: 'POST',
+          headers: { 'Authorization': FONNTE_TOKEN },
+          body: formData
+        });
+        const result = await response.json();
+        console.log("Respons Fonnte:", { kelas, targetGroup, result });
+
+        if (result.status) {
+          showToast("Notifikasi Terkirim", `Pesan WA terkirim ke grup kelas ${kelas}.`);
+        } else {
+          showToast("Gagal Kirim WA", result.reason || result.detail || "Cek status device & grup di Fonnte.", false);
+        }
+      } catch (error) {
+        console.error("Error Network/API:", error);
+        showToast("Error Kirim WA", "Gagal menghubungi server Fonnte.", false);
+      }
+    }
     // ===== 3. LISTEN REALTIME DATABASE =====
     document.addEventListener('DOMContentLoaded', () => {
       db.ref('siswa').on('value', (snapshot) => {
