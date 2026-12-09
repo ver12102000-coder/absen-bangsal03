@@ -233,12 +233,23 @@
                 <p class="text-slate-500 text-xs font-medium">Arahkan QR Code siswa ke kamera</p>
               </div>
 
-              <!-- Input Manual -->
+              <!-- Input Manual dengan Filter Kelas & Cari Nama/NIS -->
               <div class="border-t border-slate-100 pt-4">
-                <h4 class="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3 flex items-center">
-                  <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Hadir / Izin / Sakit)
-                </h4>
-                <div class="space-y-3">
+                <div class="flex items-center justify-between mb-3">
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center">
+                    <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Hadir / Izin / Sakit)
+                  </h4>
+                  <button type="button" onclick="resetFilterManual()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-700">
+                    <i class="fa-solid fa-rotate-left me-0.5"></i> Reset Filter
+                  </button>
+                </div>
+                <div class="space-y-2.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select id="filterKelasManual" onchange="populateSelectSiswaManual()" class="border border-slate-200 rounded-xl p-2 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
+                      <option value="semua">Semua Kelas</option>
+                    </select>
+                    <input type="text" id="searchSiswaManual" oninput="populateSelectSiswaManual()" placeholder="Cari nama atau NIS..." class="sm:col-span-2 border border-slate-200 rounded-xl p-2 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
+                  </div>
                   <select id="selectSiswaManual" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
                     <option value="">-- Pilih Nama Siswa --</option>
                   </select>
@@ -997,10 +1008,39 @@
 
     function populateSelectSiswaManual() {
       const select = document.getElementById('selectSiswaManual');
-      select.innerHTML = '<option value="">-- Pilih Nama Siswa --</option>';
-      dbSiswa.forEach(s => {
-        select.innerHTML += `<option value="${s._key}">${s.nama} (${s.kelas})</option>`;
+      const kelasFilter = document.getElementById('filterKelasManual')?.value || 'semua';
+      const searchFilter = (document.getElementById('searchSiswaManual')?.value || '').toLowerCase().trim();
+      const previousValue = select.value;
+
+      const filtered = dbSiswa.filter(s => {
+        const matchKelas = kelasFilter === 'semua' || String(s.kelas) === String(kelasFilter);
+        const matchSearch = !searchFilter ||
+          String(s.nama).toLowerCase().includes(searchFilter) ||
+          String(s.nis).toLowerCase().includes(searchFilter);
+        return matchKelas && matchSearch;
       });
+
+      select.innerHTML = filtered.length > 0
+        ? '<option value="">-- Pilih Nama Siswa --</option>'
+        : '<option value="">-- Siswa tidak ditemukan --</option>';
+
+      filtered.forEach(s => {
+        select.innerHTML += `<option value="${s._key}">${s.nama} — Kelas ${s.kelas} (${s.nis})</option>`;
+      });
+
+      if (previousValue && filtered.some(s => s._key === previousValue)) {
+        select.value = previousValue;
+      } else if (filtered.length === 1) {
+        select.value = filtered[0]._key;
+      }
+    }
+
+    function resetFilterManual() {
+      const kelasEl = document.getElementById('filterKelasManual');
+      const searchEl = document.getElementById('searchSiswaManual');
+      if (kelasEl) kelasEl.value = 'semua';
+      if (searchEl) searchEl.value = '';
+      populateSelectSiswaManual();
     }
 
     function inputAbsenManual(statusSet) {
@@ -1345,15 +1385,23 @@
     function updateFilterKelas() {
       const selectSiswa = document.getElementById('filterSiswaKelas');
       const selectLaporan = document.getElementById('filterKelas');
+      const selectManual = document.getElementById('filterKelasManual');
+      const prevManual = selectManual ? selectManual.value : 'semua';
       const listKelas = [...new Set(dbSiswa.map(s => s.kelas))].sort();
 
       selectSiswa.innerHTML = '<option value="semua">Semua Kelas</option>';
       selectLaporan.innerHTML = '<option value="semua">Semua Kelas</option>';
+      if (selectManual) selectManual.innerHTML = '<option value="semua">Semua Kelas</option>';
 
       listKelas.forEach(k => {
         selectSiswa.innerHTML += `<option value="${k}">${k}</option>`;
         selectLaporan.innerHTML += `<option value="${k}">${k}</option>`;
+        if (selectManual) selectManual.innerHTML += `<option value="${k}">${k}</option>`;
       });
+
+      if (selectManual && listKelas.includes(prevManual)) {
+        selectManual.value = prevManual;
+      }
     }
 
     function resetFilterSiswa() {
