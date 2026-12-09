@@ -236,17 +236,20 @@
               <!-- Input Manual -->
               <div class="border-t border-slate-100 pt-4">
                 <h4 class="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3 flex items-center">
-                  <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Izin/Sakit)
+                  <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Hadir / Izin / Sakit)
                 </h4>
                 <div class="space-y-3">
                   <select id="selectSiswaManual" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
                     <option value="">-- Pilih Nama Siswa --</option>
                   </select>
-                  <div class="flex space-x-2">
-                    <button onclick="inputAbsenManual('Izin')" class="flex-1 bg-blue-600 text-white py-2.5 rounded-xl hover:bg-blue-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                  <div class="grid grid-cols-3 gap-2">
+                    <button onclick="inputAbsenManual('Hadir')" class="bg-emerald-600 text-white py-2.5 rounded-xl hover:bg-emerald-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                      <i class="fa-solid fa-user-check"></i> <span>Set Hadir</span>
+                    </button>
+                    <button onclick="inputAbsenManual('Izin')" class="bg-blue-600 text-white py-2.5 rounded-xl hover:bg-blue-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-envelope-open-text"></i> <span>Set Izin</span>
                     </button>
-                    <button onclick="inputAbsenManual('Sakit')" class="flex-1 bg-amber-600 text-white py-2.5 rounded-xl hover:bg-amber-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                    <button onclick="inputAbsenManual('Sakit')" class="bg-amber-600 text-white py-2.5 rounded-xl hover:bg-amber-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-notes-medical"></i> <span>Set Sakit</span>
                     </button>
                   </div>
@@ -1008,9 +1011,26 @@
       }
 
       const siswa = dbSiswa.find(s => s._key === sKey);
+      if (!siswa) {
+        showToast("Tidak Ditemukan", "Data siswa tidak ditemukan!", false);
+        return;
+      }
+
       const today = getTodayFormatted();
       const now = new Date();
       const jamSekarang = String(now.getHours()).padStart(2, '0') + ":" + String(now.getMinutes()).padStart(2, '0');
+
+      const isLibur = dbLibur.some(l => l.tanggal === today) || now.getDay() === 0;
+      if (isLibur) {
+        showToast("Hari Libur", "Hari ini libur, presensi ditutup.", false);
+        return;
+      }
+
+      const rekapHariIni = dbAbsensi.find(a => String(a.nis) === String(siswa.nis) && a.tanggal === today);
+      if (rekapHariIni) {
+        showToast("Sudah Absen", `${siswa.nama} sudah tercatat (${rekapHariIni.status}) hari ini!`, false);
+        return;
+      }
 
       const payload = {
         nis: siswa.nis,
@@ -1023,6 +1043,12 @@
 
       db.ref('absensi').push(payload).then(() => {
         showToast("Status Diperbarui", `${siswa.nama} di-set ${statusSet}`);
+        document.getElementById('scanResult').innerHTML = `
+          <div class="text-emerald-600 font-extrabold text-lg flex items-center justify-center space-x-2">
+            <i class="fa-solid fa-circle-check"></i> <span>${siswa.nama}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1">Kelas: <b>${siswa.kelas}</b> | Status Manual: <span class="font-bold uppercase text-slate-800">${statusSet}</span> (${jamSekarang} WIB)</p>
+        `;
         kirimNotifWaFonnte(siswa.nama, siswa.kelas, statusSet, jamSekarang);
       });
     }
