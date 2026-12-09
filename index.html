@@ -873,7 +873,7 @@
       const targetTab = document.getElementById(`tab-${tabName}`);
       if (targetTab) targetTab.classList.remove('hidden');
 
-      const activeBtn = event ? event.currentTarget : null;
+      const activeBtn = typeof event !== 'undefined' && event ? event.currentTarget : null;
       if (activeBtn) {
         activeBtn.classList.add('bg-rose-600', 'text-white', 'shadow-sm');
         activeBtn.classList.remove('text-slate-300');
@@ -1094,16 +1094,14 @@
     }
 
     async function kirimNotifWaFonnte(nama, kelas, status, waktu) {
-      const kelasBersih = String(kelas).trim();
-      const daftarKelasAktif = ['1', '2', '3', '4', '5', '6'];
+      const kelasBersih = String(kelas || '').trim().toLowerCase();
+      // Cocokkan kelas 1 sampai 6 (mendukung format "1", "1A", "1 A", "Kelas 1", "Kelas 1B", dll.)
+      const cocokKelas = /^(?:kelas\s*)?[1-6](?:\s*[-_.]?\s*[a-z0-9]+)?$/i.test(kelasBersih);
 
-      // Kirim notifikasi hanya untuk kelas 1 sampai 6 (mendukung format "1", "1A", "Kelas 1", dll.)
-      const cocokKelas = daftarKelasAktif.some(k =>
-        kelasBersih === k ||
-        kelasBersih.startsWith(k + ' ') ||
-        kelasBersih.toLowerCase().startsWith('kelas ' + k)
-      );
-      if (!cocokKelas) return;
+      if (!cocokKelas) {
+        console.warn("Notif WA dilewati karena kelas di luar 1-6:", kelas);
+        return;
+      }
 
       const pesan = `*NOTIFIKASI ABSENSI ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
                     `Nama: *${nama}*\n` +
@@ -1123,11 +1121,16 @@
           body: formData
         });
         const result = await response.json();
+        console.log("Respons Fonnte:", result);
+
         if (result.status) {
           showToast("Notifikasi Terkirim", "Pesan WA berhasil dikirim ke grup.");
+        } else {
+          showToast("Gagal Kirim WA", result.reason || result.detail || "Periksa token, device, atau ID grup di Fonnte.", false);
         }
       } catch (error) {
         console.error("Error Network/API:", error);
+        showToast("Error Kirim WA", "Gagal menghubungi server Fonnte.", false);
       }
     }
 
