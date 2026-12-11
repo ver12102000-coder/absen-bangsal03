@@ -253,7 +253,7 @@
                   <select id="selectSiswaManual" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
                     <option value="">-- Pilih Nama Siswa --</option>
                   </select>
-                  <div class="grid grid-cols-3 gap-2">
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button onclick="inputAbsenManual('Hadir')" class="bg-emerald-600 text-white py-2.5 rounded-xl hover:bg-emerald-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-user-check"></i> <span>Set Hadir</span>
                     </button>
@@ -262,6 +262,9 @@
                     </button>
                     <button onclick="inputAbsenManual('Sakit')" class="bg-amber-600 text-white py-2.5 rounded-xl hover:bg-amber-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-notes-medical"></i> <span>Set Sakit</span>
+                    </button>
+                    <button onclick="inputAbsenManual('Pulang')" class="bg-indigo-600 text-white py-2.5 rounded-xl hover:bg-indigo-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                      <i class="fa-solid fa-house-circle-check"></i> <span>Set Pulang</span>
                     </button>
                   </div>
                 </div>
@@ -751,18 +754,19 @@
       return FONNTE_GROUPS_KELAS[kodeRombel] || null;
     }
 
-    async function kirimNotifWaFonnte(nama, kelas, status, waktu) {
+    async function kirimNotifWaFonnte(nama, kelas, status, waktu, jenis = 'masuk') {
       const targetGroup = getTargetGroupFonnte(kelas);
       if (!targetGroup) {
         console.warn("Notif WA dilewati (kelas belum ada di daftar grup):", kelas);
         return;
       }
 
-      const pesan = `*NOTIFIKASI ABSENSI ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
+      const isPulang = jenis === 'pulang';
+      const pesan = `*${isPulang ? 'NOTIFIKASI PULANG' : 'NOTIFIKASI ABSENSI'} ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
                     `Nama: *${nama}*\n` +
                     `Kelas: *${kelas}*\n` +
                     `Status: *${status}*\n` +
-                    `Waktu: *${waktu} WIB*\n\n` +
+                    `${isPulang ? 'Jam Pulang' : 'Waktu'}: *${waktu} WIB*\n\n` +
                     `Terima kasih.`;
 
       const formData = new URLSearchParams();
@@ -1019,6 +1023,35 @@
       }
     }
 
+    // Absen PULANG: scan kedua pada hari yang sama, tersimpan di catatan masuk (field waktuPulang)
+    function prosesPulang(siswa, rekap, jamSekarang) {
+      const jamPulang = dbJadwal.pulang || '15:00';
+
+      if (rekap.waktuPulang) {
+        showToast("Sudah Absen Pulang", `${siswa.nama} sudah pulang pukul ${rekap.waktuPulang} WIB.`, false);
+        return;
+      }
+      if (rekap.status !== 'Hadir' && rekap.status !== 'Terlambat') {
+        showToast("Tidak Ada Absen Pulang", `${siswa.nama} berstatus ${rekap.status} hari ini.`, false);
+        return;
+      }
+      if (jamSekarang < jamPulang) {
+        showToast("Sudah Absen Masuk", `${siswa.nama} sudah presensi masuk (${rekap.waktu} WIB). Absen pulang mulai pukul ${jamPulang} WIB.`, false);
+        return;
+      }
+
+      db.ref('absensi/' + rekap._key).update({ waktuPulang: jamSekarang }).then(() => {
+        showToast("Presensi Pulang Berhasil", `${siswa.nama} - pulang ${jamSekarang}`);
+        document.getElementById('scanResult').innerHTML = `
+          <div class="text-indigo-600 font-extrabold text-lg flex items-center justify-center space-x-2">
+            <i class="fa-solid fa-house-circle-check"></i> <span>${siswa.nama}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1">Kelas: <b>${siswa.kelas}</b> | Status: <span class="font-bold uppercase text-slate-800">PULANG</span> (${jamSekarang} WIB)</p>
+        `;
+        kirimNotifWaFonnte(siswa.nama, siswa.kelas, 'Pulang', jamSekarang, 'pulang');
+      }).catch(() => showToast("Gagal Menyimpan", "Presensi pulang tidak tersimpan, coba lagi.", false));
+    }
+
     function onScanSuccess(decodedText) {
       const today = getTodayFormatted();
       const now = new Date();
@@ -1038,7 +1071,7 @@
 
       const rekapHariIni = dbAbsensi.find(a => String(a.nis) === String(siswa.nis) && a.tanggal === today);
       if (rekapHariIni) {
-        showToast("Sudah Absen", `${siswa.nama} sudah presensi hari ini! (${rekapHariIni.waktu} WIB)`, false);
+        prosesPulang(siswa, rekapHariIni, jamSekarang);
         return;
       }
 
@@ -1130,6 +1163,15 @@
       }
 
       const rekapHariIni = dbAbsensi.find(a => String(a.nis) === String(siswa.nis) && a.tanggal === today);
+      if (statusSet === 'Pulang') {
+        if (!rekapHariIni) {
+          showToast("Belum Absen Masuk", `${siswa.nama} belum tercatat masuk hari ini.`, false);
+          return;
+        }
+        prosesPulang(siswa, rekapHariIni, jamSekarang);
+        return;
+      }
+
       if (rekapHariIni) {
         showToast("Sudah Absen", `${siswa.nama} sudah tercatat (${rekapHariIni.status}) hari ini!`, false);
         return;
@@ -1552,7 +1594,7 @@
           tbody.innerHTML += `
             <tr class="hover:bg-slate-50 transition-colors">
               <td class="p-3.5">${a.tanggal}</td>
-              <td class="p-3.5">${a.waktu}</td>
+              <td class="p-3.5">${a.waktu}${a.waktuPulang ? `<span class="block text-[11px] text-indigo-600 font-semibold">pulang ${a.waktuPulang}</span>` : ''}</td>
               <td class="p-3.5 font-bold">${a.nis}</td>
               <td class="p-3.5">${a.nama}</td>
               <td class="p-3.5">${a.kelas}</td>
@@ -1670,6 +1712,7 @@
         dataToExport = filtered.map(a => ({
           "Tanggal": a.tanggal,
           "Waktu": a.waktu,
+          "Waktu Pulang": a.waktuPulang || '',
           "NIS": a.nis,
           "Nama Siswa": a.nama,
           "Kelas": a.kelas,
