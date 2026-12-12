@@ -185,7 +185,7 @@
               <i class="fa-solid fa-user-pen"></i>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Izin / Sakit</p>
+              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Izin / Sakit / Alpha</p>
               <h4 id="statIzinSakit" class="text-lg font-extrabold text-slate-800">0</h4>
             </div>
           </div>
@@ -237,7 +237,7 @@
               <div class="border-t border-slate-100 pt-4">
                 <div class="flex items-center justify-between mb-3">
                   <h4 class="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center">
-                    <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Hadir / Izin / Sakit)
+                    <i class="fa-solid fa-pen-to-square me-1.5 text-rose-600"></i> Presensi Manual (Hadir / Izin / Sakit / Alpha)
                   </h4>
                   <button type="button" onclick="resetFilterManual()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-700">
                     <i class="fa-solid fa-rotate-left me-0.5"></i> Reset Filter
@@ -253,7 +253,7 @@
                   <select id="selectSiswaManual" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none bg-slate-50">
                     <option value="">-- Pilih Nama Siswa --</option>
                   </select>
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <button onclick="inputAbsenManual('Hadir')" class="bg-emerald-600 text-white py-2.5 rounded-xl hover:bg-emerald-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-user-check"></i> <span>Set Hadir</span>
                     </button>
@@ -263,10 +263,16 @@
                     <button onclick="inputAbsenManual('Sakit')" class="bg-amber-600 text-white py-2.5 rounded-xl hover:bg-amber-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-notes-medical"></i> <span>Set Sakit</span>
                     </button>
+                    <button onclick="inputAbsenManual('Alpha')" class="bg-red-600 text-white py-2.5 rounded-xl hover:bg-red-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                      <i class="fa-solid fa-user-xmark"></i> <span>Set Alpha</span>
+                    </button>
                     <button onclick="inputAbsenManual('Pulang')" class="bg-indigo-600 text-white py-2.5 rounded-xl hover:bg-indigo-700 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
                       <i class="fa-solid fa-house-circle-check"></i> <span>Set Pulang</span>
                     </button>
                   </div>
+                  <button type="button" onclick="setAlphaMassal()" class="w-full border border-red-200 bg-red-50 text-red-700 py-2.5 rounded-xl hover:bg-red-100 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5">
+                    <i class="fa-solid fa-users-slash"></i> <span>Set Alpha semua yang belum absen (sesuai filter kelas)</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -636,6 +642,7 @@
             <option value="Terlambat">Terlambat</option>
             <option value="Izin">Izin</option>
             <option value="Sakit">Sakit</option>
+            <option value="Alpha">Alpha</option>
           </select>
         </div>
         <div class="flex justify-end space-x-2 pt-4">
@@ -759,24 +766,41 @@
       return FONNTE_GROUPS_KELAS[kodeRombel] || null;
     }
 
-    async function kirimNotifWaFonnte(nama, kelas, status, waktu, jenis = 'masuk') {
+    // Antrian kirim WA: dikirim satu per satu dengan jeda, agar tidak ditolak
+    // Fonnte/WhatsApp saat banyak siswa scan bersamaan.
+    const FONNTE_JEDA_MS = 3000;     // jeda antar pesan
+    const FONNTE_MAX_COBA = 3;       // total percobaan per pesan
+    const fonnteAntrian = [];
+    let fonnteSedangJalan = false;
+
+    function kirimNotifWaFonnte(nama, kelas, status, waktu, jenis = 'masuk') {
       const targetGroup = getTargetGroupFonnte(kelas);
       if (!targetGroup) {
         console.warn("Notif WA dilewati (kelas belum ada di daftar grup):", kelas);
+        showToast("WA Dilewati", `Kelas "${kelas}" belum terdaftar di daftar grup Fonnte (${nama}).`, false);
         return;
       }
 
       const isPulang = jenis === 'pulang';
-      const pesan = `*${isPulang ? 'NOTIFIKASI PULANG' : 'NOTIFIKASI ABSENSI'} ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
+      const isAlpha = String(status).toLowerCase() === 'alpha';
+      const judul = isPulang ? 'NOTIFIKASI PULANG' : (isAlpha ? 'NOTIFIKASI KETIDAKHADIRAN' : 'NOTIFIKASI ABSENSI');
+      const pesan = `*${judul} ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
                     `Nama: *${nama}*\n` +
                     `Kelas: *${kelas}*\n` +
                     `Status: *${status}*\n` +
-                    `${isPulang ? 'Jam Pulang' : 'Waktu'}: *${waktu} WIB*\n\n` +
+                    (isAlpha
+                      ? `Keterangan: *Tidak hadir tanpa keterangan*\nDicatat pukul: *${waktu} WIB*\n\n`
+                      : `${isPulang ? 'Jam Pulang' : 'Waktu'}: *${waktu} WIB*\n\n`) +
                     `Terima kasih.`;
 
+      fonnteAntrian.push({ nama, kelas, targetGroup, pesan, percobaan: 0 });
+      prosesAntrianFonnte();
+    }
+
+    async function kirimSatuFonnte(job) {
       const formData = new URLSearchParams();
-      formData.append('target', targetGroup);
-      formData.append('message', pesan);
+      formData.append('target', job.targetGroup);
+      formData.append('message', job.pesan);
 
       try {
         const response = await fetch('https://api.fonnte.com/send', {
@@ -785,17 +809,36 @@
           body: formData
         });
         const result = await response.json();
-        console.log("Respons Fonnte:", { kelas, targetGroup, result });
-
-        if (result.status) {
-          showToast("Notifikasi Terkirim", `Pesan WA terkirim ke grup kelas ${kelas}.`);
-        } else {
-          showToast("Gagal Kirim WA", result.reason || result.detail || "Cek status device & grup di Fonnte.", false);
-        }
+        console.log("Respons Fonnte:", { nama: job.nama, kelas: job.kelas, target: job.targetGroup, result });
+        return { ok: result.status === true, alasan: result.reason || result.detail || '' };
       } catch (error) {
         console.error("Error Network/API:", error);
-        showToast("Error Kirim WA", "Gagal menghubungi server Fonnte.", false);
+        return { ok: false, alasan: 'Tidak bisa menghubungi server Fonnte.' };
       }
+    }
+
+    async function prosesAntrianFonnte() {
+      if (fonnteSedangJalan) return;
+      fonnteSedangJalan = true;
+
+      while (fonnteAntrian.length > 0) {
+        const job = fonnteAntrian.shift();
+        job.percobaan++;
+        const hasil = await kirimSatuFonnte(job);
+
+        if (hasil.ok) {
+          showToast("Notifikasi Terkirim", `WA untuk ${job.nama} dikirim ke grup kelas ${job.kelas}.`);
+        } else if (job.percobaan < FONNTE_MAX_COBA) {
+          console.warn(`Kirim WA gagal (${job.nama}), coba lagi ${job.percobaan}/${FONNTE_MAX_COBA}:`, hasil.alasan);
+          fonnteAntrian.push(job); // antre ulang di belakang
+        } else {
+          showToast("Gagal Kirim WA", `${job.nama} (${job.kelas}): ${hasil.alasan || 'Cek status device & grup di Fonnte.'}`, false);
+        }
+
+        await new Promise(r => setTimeout(r, FONNTE_JEDA_MS));
+      }
+
+      fonnteSedangJalan = false;
     }
 
     let dbSiswa = [];
@@ -892,7 +935,7 @@
 
       const hadir = todayLogs.filter(a => a.status === 'Hadir').length;
       const terlambat = todayLogs.filter(a => a.status === 'Terlambat').length;
-      const izinSakit = todayLogs.filter(a => a.status === 'Izin' || a.status === 'Sakit').length;
+      const izinSakit = todayLogs.filter(a => a.status === 'Izin' || a.status === 'Sakit' || a.status === 'Alpha').length;
       const total = todayLogs.length;
 
       document.getElementById('statHadir').innerText = hadir;
@@ -1201,6 +1244,81 @@
         `;
         kirimNotifWaFonnte(siswa.nama, siswa.kelas, statusSet, jamSekarang);
       });
+    }
+
+    // ===== SET ALPHA MASSAL (siswa yang belum tercatat hari ini) =====
+    function setAlphaMassal() {
+      const kelasFilter = document.getElementById('filterKelasManual')?.value || 'semua';
+      const today = getTodayFormatted();
+      const now = new Date();
+      const jamSekarang = String(now.getHours()).padStart(2, '0') + ":" + String(now.getMinutes()).padStart(2, '0');
+
+      const isLibur = dbLibur.some(l => l.tanggal === today) || now.getDay() === 0;
+      if (isLibur) {
+        showToast("Hari Libur", "Hari ini libur, presensi ditutup.", false);
+        return;
+      }
+
+      const sudahAbsen = new Set(dbAbsensi.filter(a => a.tanggal === today).map(a => String(a.nis)));
+      const belumAbsen = dbSiswa.filter(s =>
+        (kelasFilter === 'semua' || String(s.kelas) === String(kelasFilter)) &&
+        !sudahAbsen.has(String(s.nis))
+      );
+
+      if (belumAbsen.length === 0) {
+        showToast("Tidak Ada", "Semua siswa pada filter ini sudah tercatat hari ini.", false);
+        return;
+      }
+
+      const labelKelas = kelasFilter === 'semua' ? 'SEMUA KELAS' : `kelas ${kelasFilter}`;
+      if (!confirm(`Set Alpha untuk ${belumAbsen.length} siswa (${labelKelas}) yang belum absen hari ini?\n\nNotifikasi WA akan dikirim ke grup kelas masing-masing.`)) {
+        return;
+      }
+
+      const updates = {};
+      belumAbsen.forEach(s => {
+        const key = db.ref('absensi').push().key;
+        updates['absensi/' + key] = {
+          nis: s.nis,
+          nama: s.nama,
+          kelas: s.kelas,
+          tanggal: today,
+          waktu: jamSekarang,
+          status: 'Alpha'
+        };
+      });
+
+      db.ref().update(updates).then(() => {
+        showToast("Alpha Tersimpan", `${belumAbsen.length} siswa di-set Alpha.`);
+        kirimNotifWaAlphaMassal(belumAbsen, jamSekarang);
+      }).catch(() => showToast("Gagal Menyimpan", "Set Alpha massal tidak tersimpan, coba lagi.", false));
+    }
+
+    // Satu pesan per grup kelas (berisi daftar nama), bukan satu pesan per siswa.
+    function kirimNotifWaAlphaMassal(daftarSiswa, waktu) {
+      const perGrup = {};
+      daftarSiswa.forEach(s => {
+        const target = getTargetGroupFonnte(s.kelas);
+        if (!target) {
+          showToast("WA Dilewati", `Kelas "${s.kelas}" belum terdaftar di daftar grup Fonnte (${s.nama}).`, false);
+          return;
+        }
+        if (!perGrup[target]) perGrup[target] = { kelas: s.kelas, nama: [] };
+        perGrup[target].nama.push(s.nama);
+      });
+
+      Object.entries(perGrup).forEach(([target, g]) => {
+        const daftar = g.nama.map((n, i) => `${i + 1}. ${n}`).join('\n');
+        const pesan = `*NOTIFIKASI KETIDAKHADIRAN ${dbProfil.nama || 'SEKOLAH'}*\n\n` +
+                      `Kelas: *${g.kelas}*\n` +
+                      `Status: *Alpha* (tidak hadir tanpa keterangan)\n` +
+                      `Dicatat pukul: *${waktu} WIB*\n\n` +
+                      `Daftar siswa:\n${daftar}\n\n` +
+                      `Terima kasih.`;
+        fonnteAntrian.push({ nama: `${g.nama.length} siswa`, kelas: g.kelas, targetGroup: target, pesan, percobaan: 0 });
+      });
+
+      prosesAntrianFonnte();
     }
 
     // ===== 7. IMPORT (BATCH UPDATE) & CETAK KARTU SISWA =====
@@ -1603,7 +1721,7 @@
               <td class="p-3.5 font-bold">${a.nis}</td>
               <td class="p-3.5">${a.nama}</td>
               <td class="p-3.5">${a.kelas}</td>
-              <td class="p-3.5 font-bold ${a.status === 'Hadir' ? 'text-emerald-600' : a.status === 'Terlambat' ? 'text-amber-600' : 'text-blue-600'}">${a.status}</td>
+              <td class="p-3.5 font-bold ${a.status === 'Hadir' ? 'text-emerald-600' : a.status === 'Terlambat' ? 'text-amber-600' : a.status === 'Alpha' ? 'text-red-600' : 'text-blue-600'}">${a.status}</td>
               <td class="p-3.5 text-center admin-only ${isAdmin ? '' : 'hidden'}">
                 <button onclick="openModalEditAbsen('${a._key}', '${a.nama}', '${a.tanggal} ${a.waktu}', '${a.status}')" class="bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded-xl text-xs font-semibold me-1">
                   <i class="fa-solid fa-pen-to-square"></i>
@@ -1626,6 +1744,7 @@
             <th class="p-3.5 text-center text-amber-600">Terlambat (T)</th>
             <th class="p-3.5 text-center text-blue-600">Izin (I)</th>
             <th class="p-3.5 text-center text-purple-600">Sakit (S)</th>
+            <th class="p-3.5 text-center text-red-600">Alpha (A)</th>
             <th class="p-3.5 text-center font-extrabold">Total</th>
           </tr>
         `;
@@ -1634,7 +1753,7 @@
         let targetSiswa = dbSiswa.filter(s => kelasFilter === 'semua' || String(s.kelas) === String(kelasFilter));
 
         if (targetSiswa.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">Tidak ada data siswa.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="9" class="p-4 text-center text-slate-400">Tidak ada data siswa.</td></tr>`;
           return;
         }
 
@@ -1644,7 +1763,8 @@
           const t = logsSiswa.filter(a => a.status === 'Terlambat').length;
           const i = logsSiswa.filter(a => a.status === 'Izin').length;
           const sak = logsSiswa.filter(a => a.status === 'Sakit').length;
-          const total = h + t + i + sak;
+          const alp = logsSiswa.filter(a => a.status === 'Alpha').length;
+          const total = h + t + i + sak + alp;
 
           tbody.innerHTML += `
             <tr class="hover:bg-slate-50 transition-colors">
@@ -1655,6 +1775,7 @@
               <td class="p-3.5 text-center font-bold text-amber-600">${t}</td>
               <td class="p-3.5 text-center font-bold text-blue-600">${i}</td>
               <td class="p-3.5 text-center font-bold text-purple-600">${sak}</td>
+              <td class="p-3.5 text-center font-bold text-red-600">${alp}</td>
               <td class="p-3.5 text-center font-extrabold">${total}</td>
             </tr>
           `;
@@ -1731,6 +1852,7 @@
           const t = logs.filter(a => a.status === 'Terlambat').length;
           const i = logs.filter(a => a.status === 'Izin').length;
           const sak = logs.filter(a => a.status === 'Sakit').length;
+          const alp = logs.filter(a => a.status === 'Alpha').length;
           return {
             "NIS": s.nis,
             "Nama Siswa": s.nama,
@@ -1739,7 +1861,8 @@
             "Terlambat (T)": t,
             "Izin (I)": i,
             "Sakit (S)": sak,
-            "Total Presensi": h + t + i + sak
+            "Alpha (A)": alp,
+            "Total Presensi": h + t + i + sak + alp
           };
         });
       }
