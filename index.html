@@ -1123,6 +1123,30 @@
         return;
       }
 
+      // Belum tercatat masuk tapi scan saat jam pulang -> catat sebagai PULANG saja (bukan Terlambat)
+      if (jamSekarang >= (dbJadwal.pulang || '15:00')) {
+        const payloadPulang = {
+          nis: siswa.nis,
+          nama: siswa.nama,
+          kelas: siswa.kelas,
+          tanggal: today,
+          waktu: '',
+          waktuPulang: jamSekarang,
+          status: 'Hadir'
+        };
+        db.ref('absensi').push(payloadPulang).then(() => {
+          showToast("Presensi Pulang Berhasil", `${siswa.nama} - pulang ${jamSekarang}`);
+          document.getElementById('scanResult').innerHTML = `
+            <div class="text-indigo-600 font-extrabold text-lg flex items-center justify-center space-x-2">
+              <i class="fa-solid fa-house-circle-check"></i> <span>${siswa.nama}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">Kelas: <b>${siswa.kelas}</b> | Status: <span class="font-bold uppercase text-slate-800">PULANG</span> (${jamSekarang} WIB)</p>
+          `;
+          kirimNotifWaFonnte(siswa.nama, siswa.kelas, 'Pulang', jamSekarang, 'pulang');
+        }).catch(() => showToast("Gagal Menyimpan", "Presensi pulang tidak tersimpan, coba lagi.", false));
+        return;
+      }
+
       let status = "Hadir";
       if (jamSekarang > dbJadwal.batas) {
         status = "Terlambat";
@@ -1711,13 +1735,13 @@
           return;
         }
 
-        filteredAbsen.sort((a, b) => new Date(b.tanggal + ' ' + b.waktu) - new Date(a.tanggal + ' ' + a.waktu));
+        filteredAbsen.sort((a, b) => new Date(b.tanggal + ' ' + (b.waktu || b.waktuPulang || '00:00')) - new Date(a.tanggal + ' ' + (a.waktu || a.waktuPulang || '00:00')));
 
         filteredAbsen.forEach(a => {
           tbody.innerHTML += `
             <tr class="hover:bg-slate-50 transition-colors">
               <td class="p-3.5">${a.tanggal}</td>
-              <td class="p-3.5">${a.waktu}${a.waktuPulang ? `<span class="block text-[11px] text-indigo-600 font-semibold">pulang ${a.waktuPulang}</span>` : ''}</td>
+              <td class="p-3.5">${a.waktu || '-'}${a.waktuPulang ? `<span class="block text-[11px] text-indigo-600 font-semibold">pulang ${a.waktuPulang}</span>` : ''}</td>
               <td class="p-3.5 font-bold">${a.nis}</td>
               <td class="p-3.5">${a.nama}</td>
               <td class="p-3.5">${a.kelas}</td>
