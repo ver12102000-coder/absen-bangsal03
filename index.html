@@ -1740,7 +1740,7 @@
             <th class="p-3.5">NIS</th>
             <th class="p-3.5">Nama Siswa</th>
             <th class="p-3.5">Kelas</th>
-            <th class="p-3.5 text-center text-emerald-600">Hadir (H)</th>
+            <th class="p-3.5 text-center text-emerald-600">Hadir (H)<span class="block text-[10px] font-medium normal-case text-slate-400">termasuk T</span></th>
             <th class="p-3.5 text-center text-amber-600">Terlambat (T)</th>
             <th class="p-3.5 text-center text-blue-600">Izin (I)</th>
             <th class="p-3.5 text-center text-purple-600">Sakit (S)</th>
@@ -1759,12 +1759,13 @@
 
         targetSiswa.forEach(s => {
           const logsSiswa = filteredAbsen.filter(a => String(a.nis) === String(s.nis));
-          const h = logsSiswa.filter(a => a.status === 'Hadir').length;
           const t = logsSiswa.filter(a => a.status === 'Terlambat').length;
+          // Terlambat (T) tetap dihitung sebagai Hadir
+          const h = logsSiswa.filter(a => a.status === 'Hadir').length + t;
           const i = logsSiswa.filter(a => a.status === 'Izin').length;
           const sak = logsSiswa.filter(a => a.status === 'Sakit').length;
           const alp = logsSiswa.filter(a => a.status === 'Alpha').length;
-          const total = h + t + i + sak + alp;
+          const total = h + i + sak + alp; // T sudah termasuk di H, tidak dihitung dua kali
 
           tbody.innerHTML += `
             <tr class="hover:bg-slate-50 transition-colors">
@@ -1848,8 +1849,9 @@
         let targetSiswa = dbSiswa.filter(s => kelasFilter === 'semua' || String(s.kelas) === String(kelasFilter));
         dataToExport = targetSiswa.map(s => {
           const logs = dbAbsensi.filter(a => String(a.nis) === String(s.nis));
-          const h = logs.filter(a => a.status === 'Hadir').length;
           const t = logs.filter(a => a.status === 'Terlambat').length;
+          // Terlambat (T) tetap dihitung sebagai Hadir
+          const h = logs.filter(a => a.status === 'Hadir').length + t;
           const i = logs.filter(a => a.status === 'Izin').length;
           const sak = logs.filter(a => a.status === 'Sakit').length;
           const alp = logs.filter(a => a.status === 'Alpha').length;
@@ -1862,7 +1864,7 @@
             "Izin (I)": i,
             "Sakit (S)": sak,
             "Alpha (A)": alp,
-            "Total Presensi": h + t + i + sak + alp
+            "Total Presensi": h + i + sak + alp
           };
         });
       }
